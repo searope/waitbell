@@ -1,0 +1,23 @@
+{
+  "name": "whatsup",
+  "description": "Whatsup: a calm reminder when a Claude Code session is waiting on you.",
+  "owner": {
+    "name": "searope",
+    "email": "support@searope.com",
+    "url": "https://searope.com"
+  },
+  "plugins": [
+    {
+      "name": "whatsup",
+      "source": ".",
+      "description": "A calm chime when a Claude Code session is waiting on you, until you open it.",
+      "author": {
+        "name": "searope",
+        "email": "support@searope.com",
+        "url": "https://searope.com"
+      },
+      "homepage": "https://github.com/searope/whatsup",
+      "category": "productivity"
+    }
+  ]
+}

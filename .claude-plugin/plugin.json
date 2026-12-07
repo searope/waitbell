@@ -1,0 +1,74 @@
+{
+  "name": "whatsup",
+  "displayName": "Whatsup",
+  "version": "1.0.0",
+  "description": "A calm chime when a Claude Code session is waiting on you. It keeps reminding you on a schedule until you open that session, with quiet hours.",
+  "author": {
+    "name": "searope",
+    "email": "support@searope.com",
+    "url": "https://searope.com"
+  },
+  "homepage": "https://github.com/searope/whatsup",
+  "repository": "https://github.com/searope/whatsup",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "notification",
+    "sound",
+    "chime",
+    "hooks",
+    "reminder"
+  ],
+  "userConfig": {
+    "schedule": {
+      "type": "string",
+      "title": "Chime schedule",
+      "description": "Gaps between chimes, as comma-separated STEP*COUNT items, with steps in s, m or h. The last item without a count repeats until Max wait. Examples: 1m*15, 5m*12, 1h (the default: every minute 15 times, every 5 minutes for the next hour, then hourly); 5m*6, 30m (every 5 minutes for half an hour, then every half hour); 10m (every 10 minutes).",
+      "default": "1m*15, 5m*12, 1h"
+    },
+    "quiet_hours": {
+      "type": "string",
+      "title": "Quiet hours",
+      "description": "Local time with no chimes, as START-END in 24-hour time, for example 22-8 (the default) or 22:30-7:15. The schedule pauses meanwhile and resumes with a chime when they end. Use off to chime around the clock.",
+      "default": "22-8"
+    },
+    "max_wait": {
+      "type": "string",
+      "title": "Max wait",
+      "description": "Stop chiming after this much waiting time outside quiet hours, for example 12h (the default), 90m or 2h30m.",
+      "default": "12h"
+    },
+    "chime_right_away": {
+      "type": "boolean",
+      "title": "Chime right away",
+      "description": "Also chime the moment a session starts waiting.",
+      "default": true
+    },
+    "play_sound": {
+      "type": "boolean",
+      "title": "Play sound",
+      "description": "Play the chime sound. Turned off, waits stay silent, but banners and the row above the prompt still keep you posted on the same schedule.",
+      "default": true
+    },
+    "volume": {
+      "type": "string",
+      "title": "Volume",
+      "description": "How loud the chime is. 100% is the standard soft chime; 200% is twice as loud, 50% half as loud.",
+      "options": ["25%", "50%", "75%", "100%", "150%", "200%", "300%", "500%"],
+      "default": "100%"
+    },
+    "show_banners": {
+      "type": "boolean",
+      "title": "Show banners",
+      "description": "With each reminder chime, show a desktop notification listing the sessions waiting on you.",
+      "default": true
+    },
+    "show_band": {
+      "type": "boolean",
+      "title": "Show waiting sessions above the prompt",
+      "description": "Show a row above the message box listing the other sessions waiting on you.",
+      "default": true
+    }
+  },
+  "types": "./types/index.d.ts"
+}
