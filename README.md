@@ -99,6 +99,23 @@ The plugin's hooks module listens for the moments a session starts waiting on yo
 
 Each wait owns a marker file in the plugin's data folder, refreshed every few seconds. That is how every session knows who is waiting, and a chimer killed by a reboot never blocks the next one.
 
+## What it runs, reads and sends
+
+Everything stays on your computer. Waitbell makes no network requests and collects nothing.
+
+- **Runs:**
+  - Python, when installed: `python3`, `python` or `py -3` with the plugin's own `scripts/waiting_chime.py`, first to check that it works (`probe`), then to start and stop each wait. The helper runs in the background until the wait ends.
+  - To play the chime, Python uses `winsound` on Windows, or `afplay`, `paplay` or `aplay` elsewhere. On Windows it also reads which window is in front and how long since your last keyboard or mouse input, through the system's `user32` calls.
+  - To open a session when you click its name, the plugin hands a `claude://code/continue?session=…` link to the system: `rundll32 url.dll,FileProtocolHandler` on Windows, `xdg-open` or `open` elsewhere.
+- **Reads:**
+  - The plugin's options.
+  - Its own marker files, and Python's `chime.log`, in `~/.claude/plugins/data/waitbell-waitbell/state`.
+  - The Claude desktop app's session records (`claude-code-sessions/**/local_*.json` under the app's data folder). From those it uses only each session's title, whether it is archived, when it was last focused, and whether it came from a scheduled task.
+- **Writes:**
+  - One marker file per waiting session, which holds its title, when it started waiting and how many chimes it has had.
+  - `chime.log`, and the chime as a WAV file cached in the same folder.
+- **Sends:** nothing leaves your computer. Banners are local desktop notifications.
+
 ## License
 
 [MIT](LICENSE)
