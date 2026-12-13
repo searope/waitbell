@@ -1,8 +1,9 @@
 """Calm "Claude is waiting on you" chime for Claude Code hooks.
 
-Usage (called by hooks through chime.sh, reads the hook JSON from stdin):
-    waiting_chime.py start      # Stop / Notification(permission) -> begin chiming
-    waiting_chime.py stop       # UserPromptSubmit / PostToolUse / SessionEnd -> silence
+Usage (the plugin's mod runs it; start and stop read hook-style JSON from stdin):
+    waiting_chime.py start      # a turn finished, or a permission or question waits -> chime
+    waiting_chime.py stop       # you answered, work resumed or the session ended -> silence
+    waiting_chime.py probe      # prints "ok <python>" when this Python can run the chimer
     waiting_chime.py diagnose   # print what the chimer sees, play the chime once
 
 Settings come from the plugin's options (CLAUDE_PLUGIN_OPTION_*), with these defaults:
@@ -10,7 +11,7 @@ Settings come from the plugin's options (CLAUDE_PLUGIN_OPTION_*), with these def
                                          next hour, then hourly
     quiet_hours       22-8               no chimes 22:00-08:00 local; the schedule pauses
                                          and resumes with a chime when they end
-    max_wait          12h                give up after this much non-quiet waiting
+    max_wait          24h                give up after this much non-quiet waiting
     chime_right_away  true               chime the moment waiting begins
     play_sound        true               off: keep the schedule, banners and the band
                                          list, but make no sound
@@ -30,24 +31,29 @@ The chime itself is synthesized here (see make_chime) and cached as a WAV per vo
 """
 from __future__ import annotations
 
+import sys
+
+if sys.version_info < (3, 8):
+    sys.exit("waitbell needs Python 3.8 or newer")
+
 import json
 import math
 import os
 import re
 import subprocess
 import struct
-import sys
 import time
 import uuid
 import wave
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
 # The plugin folder changes on every update; its data folder doesn't.
-STATE = Path(os.environ.get("CLAUDE_PLUGIN_DATA") or HERE) / "state"
+# Run by hand (diagnose), it has no CLAUDE_PLUGIN_DATA: use the installed plugin's.
+STATE = Path(os.environ.get("CLAUDE_PLUGIN_DATA")
+             or Path.home() / ".claude" / "plugins" / "data" / "waitbell-waitbell") / "state"
 
 DEFAULTS = {"schedule": "1m*15, 5m*12, 1h", "quiet_hours": "22-8",
-            "max_wait": "12h", "chime_right_away": "true", "play_sound": "true",
+            "max_wait": "24h", "chime_right_away": "true", "play_sound": "true",
             "volume": "100%"}
 FOCUS_POLL = 2                 # seconds between checks of the desktop session record
 STALE_AFTER = 30               # a token its chimer hasn't touched for this long is dead
@@ -537,6 +543,8 @@ def main() -> None:
         start(*read_hook())
     elif cmd == "stop":
         stop(read_hook()[0])
+    elif cmd == "probe":
+        print("ok", sys.executable)
     elif cmd == "test":
         play()
     elif cmd == "diagnose":

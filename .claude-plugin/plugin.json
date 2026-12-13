@@ -1,6 +1,6 @@
 {
-  "name": "whatsup",
-  "displayName": "Whatsup",
+  "name": "waitbell",
+  "displayName": "Waitbell",
   "version": "1.0.0",
   "description": "A calm chime when a Claude Code session is waiting on you. It keeps reminding you on a schedule until you open that session, with quiet hours.",
   "author": {
@@ -8,8 +8,8 @@
     "email": "support@searope.com",
     "url": "https://searope.com"
   },
-  "homepage": "https://github.com/searope/whatsup",
-  "repository": "https://github.com/searope/whatsup",
+  "homepage": "https://github.com/searope/waitbell",
+  "repository": "https://github.com/searope/waitbell",
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
   "keywords": [
@@ -35,8 +35,8 @@
     "max_wait": {
       "type": "string",
       "title": "Max wait",
-      "description": "Stop chiming after this much waiting time outside quiet hours, for example 12h (the default), 90m or 2h30m.",
-      "default": "12h"
+      "description": "Stop chiming after this much waiting time outside quiet hours, for example 24h (the default), 90m or 2h30m.",
+      "default": "24h"
     },
     "chime_right_away": {
       "type": "boolean",
@@ -66,7 +66,7 @@
     "show_band": {
       "type": "boolean",
       "title": "Show waiting sessions above the prompt",
-      "description": "Show a row above the message box listing the other sessions waiting on you.",
+      "description": "Show a row above the message box listing the other sessions waiting on you, and in the desktop app a count beside it.",
       "default": true
     }
   },
