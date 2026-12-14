@@ -172,7 +172,17 @@ async function opened($: EngineInterface, rec: DesktopRecord, sinceMs: number): 
   }
 }
 
-/** One wait, chimed by the mod. `stop()` ends it and removes its marker. */
+/** Which wait has the bell (state/bell, shared with waiting_chime.py); '' when unknown. */
+async function bellHolder($: EngineInterface, dir: string): Promise<string> {
+  try {
+    return String((JSON.parse(await $.fs.read(`${dir}/bell`)) as { nonce?: unknown }).nonce ?? '')
+  } catch {
+    return ''
+  }
+}
+
+/** One wait, chimed by the mod. `stop()` ends it and removes its marker.
+ *  Only the newest wait chimes: starting one takes the bell, and an older wait goes silent. */
 export async function startFallback(
   $: EngineInterface, sid: string, dir: string, s: Settings, event: string,
 ): Promise<{ stop: () => Promise<void> } | null> {
@@ -180,7 +190,7 @@ export async function startFallback(
   if (event === 'Stop' && rec?.data.scheduledTaskId) return null   // a scheduled run just finished
   const marker = `${dir}/${sid}.wait`
   const since = await $.clock.now()
-  const state = { nonce: `mod-${since}`, since: since / 1000, title: String(rec?.data.title ?? ''),
+  const state = { nonce: `mod-${sid}-${since}`, since: since / 1000, title: String(rec?.data.title ?? ''),
                   chimes: 0, app: rec ? rec.path.split('/').pop()!.slice(0, -5) : '' }   // local_<id>
   let isDone = false
   // A tick still running when the wait stops must not write the marker back.
@@ -188,6 +198,7 @@ export async function startFallback(
     if (!isDone) await $.fs.write(marker, JSON.stringify(state)).catch(() => undefined)
   }
   await save()
+  await $.fs.write(`${dir}/bell`, JSON.stringify({ nonce: state.nonce, sid })).catch(() => undefined)
 
   let wav = ''
   let lastChime = -Infinity
@@ -199,6 +210,8 @@ export async function startFallback(
 
   const chime = async (now: number) => {
     if (now - lastChime < 30_000) return
+    const holder = await bellHolder($, dir)
+    if (holder && holder !== state.nonce) return              // a newer wait has the bell
     lastChime = now
     state.chimes += 1
     await save()

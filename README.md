@@ -2,6 +2,8 @@
 
 A [Claude Code](https://code.claude.com/) plugin that plays a calm chime when a session is waiting on you: Claude finished its turn, or it needs a permission or an answer. It keeps reminding you on a schedule until you come back, then stays quiet until the next wait.
 
+Only one session chimes at a time. When a session starts waiting while another is already chiming, the older one goes silent and the new one takes over the chime. The older session still waits on you: it stays in the row above the prompt and in `/waitbell` until you come back to it.
+
 It covers Claude Code sessions only: the desktop app's Code tab and `claude` in a terminal. Conversations in the desktop app's Chat tab don't run Claude Code, so no plugin can see them. For those, use the app's own **Settings → General → Notifications → Response completions**.
 
 ## Seeing who is waiting
@@ -83,7 +85,7 @@ The chime is synthesized by the plugin's own code, so there is no audio file to 
 
 ## Troubleshooting
 
-With Python installed, run the diagnostics. They show the Python in use, the options in effect, any option that couldn't be read, and how many desktop session records were found, then play the chime once. Run by hand, they read the options' defaults, not the values you set.
+With Python installed, run the diagnostics. They show the Python in use, the options in effect, any option that couldn't be read, which sessions are waiting and which one has the chime, and how many desktop session records were found, then play the chime once. Run by hand, they read the options' defaults, not the values you set.
 
 ```bash
 python ~/.claude/plugins/cache/waitbell/waitbell/*/scripts/waiting_chime.py diagnose
@@ -97,7 +99,7 @@ On Windows, if `python` isn't found, use `py -3` in its place.
 
 The plugin's hooks module listens for the moments a session starts waiting on you (a finished turn, or a permission prompt or question) and the moments it stops (you answer, a tool runs, the session ends). It then starts or stops the Python helper for that session, or, without Python, chimes on its own timer.
 
-Each wait owns a marker file in the plugin's data folder, refreshed every few seconds. That is how every session knows who is waiting, and a chimer killed by a reboot never blocks the next one.
+Each wait owns a marker file in the plugin's data folder, refreshed every few seconds. That is how every session knows who is waiting, and a chimer killed by a reboot never blocks the next one. A `bell` file in the same folder names the newest wait; only that wait's chimer plays the chime.
 
 ## What it runs, reads and sends
 
@@ -113,6 +115,7 @@ Everything stays on your computer. Waitbell makes no network requests and collec
   - The Claude desktop app's session records (`claude-code-sessions/**/local_*.json` under the app's data folder). From those it uses only each session's title, whether it is archived, when it was last focused, and whether it came from a scheduled task.
 - **Writes:**
   - One marker file per waiting session, which holds its title, when it started waiting and how many chimes it has had.
+  - `bell`, which names the session that has the chime.
   - `chime.log`, and the chime as a WAV file cached in the same folder.
 - **Sends:** nothing leaves your computer. Banners are local desktop notifications.
 

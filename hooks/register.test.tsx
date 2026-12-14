@@ -90,7 +90,7 @@ test('banners and the band stay off when switched off', { options: { show_banner
 
 test('with Python, a finished turn or a question runs the chimer and work resuming stops it', async ($, on) => {
   const clock = mock.clock(on)
-  mock.env(on, { USERPROFILE: 'C:\Users\t', OS: 'Windows_NT', PATH: 'C:\bin' })
+  mock.env(on, { USERPROFILE: 'C:\\Users\\t', OS: 'Windows_NT', PATH: 'C:\\bin' })
   const runs: { argv: string[]; stdin?: string }[] = []
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: 'C:/p', CLAUDE_PLUGIN_DATA: 'C:/d' } }))
   // The engine's own answer to each classic event: no settings hook objects.
@@ -100,7 +100,7 @@ test('with Python, a finished turn or a question runs the chimer and work resumi
   on('process.run', (_, e) => {
     runs.push({ argv: [...e.argv], stdin: e.init?.stdin })
     const isPython3 = e.argv[0] === 'python3'
-    return { value: { exitCode: isPython3 ? 0 : 9009, stdout: isPython3 && e.argv.at(-1) === 'probe' ? 'ok C:\Python\python.exe\n' : '',
+    return { value: { exitCode: isPython3 ? 0 : 9009, stdout: isPython3 && e.argv.at(-1) === 'probe' ? 'ok C:\\Python\\python.exe\n' : '',
                       stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('fs.exists', () => ({ value: true }))
@@ -125,7 +125,7 @@ test('with Python, a finished turn or a question runs the chimer and work resumi
 
 test('without Python, the mod chimes on the schedule itself and stops when work resumes', async ($, on) => {
   const clock = mock.clock(on)
-  mock.env(on, { USERPROFILE: 'C:\Users\t', OS: 'Windows_NT' })
+  mock.env(on, { USERPROFILE: 'C:\\Users\\t', OS: 'Windows_NT' })
   const writes: Record<string, string> = {}
   let plays = 0
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: 'C:/p', CLAUDE_PLUGIN_DATA: 'C:/d' } }))
@@ -136,6 +136,7 @@ test('without Python, the mod chimes on the schedule itself and stops when work 
   on('process.run', () => ({ value: { exitCode: 9009, stdout: '', stderr: 'not found', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('fs.list', () => ({ value: [] }))
   on('fs.write', (_, e) => { writes[String(e.path).split(/[\\/]/).pop()!] = e.text; return { value: undefined } })
+  on('fs.read', (_, e) => ({ value: writes[String(e.path).split(/[\\/]/).pop()!] ?? '' }))
   on('audio.play', (_, e) => { if ('mime' in e.clip && e.clip.mime === 'audio/wav') plays += 1; return { value: undefined } })
   on('command.register', () => ({ value: { command: 'waitbell' } }))
   on('session.id', () => ({ value: 'me' }))
@@ -151,6 +152,12 @@ test('without Python, the mod chimes on the schedule itself and stops when work 
   await clock.advance(61_000)
   expect(plays).toBe(2)                                       // the schedule's first minute
   expect(JSON.parse(writes[marker]!).chimes).toBe(2)
+  expect(JSON.parse(writes.bell!).sid).toBe('me')            // this wait has the bell
+
+  writes.bell = JSON.stringify({ nonce: 'newer', sid: 'other' })   // another session starts waiting
+  await clock.advance(61_000)
+  expect(plays).toBe(2)                                       // so this one goes silent
+  expect(JSON.parse(writes[marker]!).chimes).toBe(2)         // and raises no banner
 
   await $.classic.UserPromptSubmit({ session_id: 'me', transcript_path: '', cwd: '/', prompt: 'go' })
   await clock.advance(100)

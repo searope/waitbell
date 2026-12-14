@@ -26,6 +26,9 @@ CLI), only the stop hooks silence it.
 
 One background chimer per session. A chimer exits as soon as its token file
 is removed or replaced, so `stop` never needs to kill a process.
+
+One chime at a time: state/bell names the newest wait, and only its chimer makes
+sound. An older wait goes silent but stays listed until you answer or open it.
 No third-party packages: uses winsound on Windows, afplay/paplay/aplay elsewhere.
 The chime itself is synthesized here (see make_chime) and cached as a WAV per volume.
 """
@@ -183,6 +186,27 @@ def scheduled_run(sid: str) -> bool:
 
 def token_path(sid: str) -> Path:
     return STATE / f"{sid}.wait"
+
+
+BELL = STATE / "bell"
+
+
+def take_bell(sid: str, nonce: str) -> None:
+    """Make this wait the one that chimes; the wait that had the bell goes silent."""
+    tmp = BELL.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps({"nonce": nonce, "sid": sid}), encoding="utf-8")
+        os.replace(tmp, BELL)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+
+
+def bell_holder() -> dict:
+    """Which wait has the bell; {} when unknown, and then every wait may chime."""
+    try:
+        return json.loads(BELL.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 # The chime: a G4 sine with a quiet octave, a soft attack and a slow decay.
@@ -424,9 +448,16 @@ def loop(sid: str, nonce: str) -> None:
     if not waiting():
         return
     last_chime = float("-inf")
+    silenced = False
 
     def chime() -> None:
-        nonlocal last_chime, chimes
+        nonlocal last_chime, chimes, silenced
+        holder = bell_holder().get("nonce")
+        if holder and holder != nonce:           # a newer wait has the bell
+            if not silenced:
+                note(sid, "silent: a newer wait took the chime")
+                silenced = True
+            return
         if time.monotonic() - last_chime >= 30:  # no back-to-back chimes
             if SETTINGS["sound"]:
                 play()
@@ -483,6 +514,7 @@ def start(sid: str, event: str = "") -> None:
     nonce = uuid.uuid4().hex
     tok.write_text(json.dumps({"nonce": nonce, "since": time.time(), "title": "", "chimes": 0}),
                    encoding="utf-8")
+    take_bell(sid, nonce)
 
     exe = sys.executable
     kwargs = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -509,7 +541,10 @@ def diagnose(sid: str) -> None:
     except OSError as e:
         print(f"sound:            CAN'T WRITE THE CHIME: {e}")
     tokens = sorted(p.stem for p in STATE.glob("*.wait")) if STATE.exists() else []
-    print(f"chiming now:      {', '.join(tokens) or 'none'}")
+    print(f"waiting now:      {', '.join(tokens) or 'none'}")
+    holder = bell_holder()
+    owner = holder.get("sid") if read_token(token_path(holder.get("sid", ""))).get("nonce") == holder.get("nonce") else ""
+    print(f"has the chime:    {owner or 'none'}")
     records = [f for base, pattern in RECORD_GLOBS if base for f in Path(base).glob(pattern)]
     print(f"desktop sessions: {len(records)} record(s) found"
           + ("" if records else " - only the stop hooks will silence chimes"))
