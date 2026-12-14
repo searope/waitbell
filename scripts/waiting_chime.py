@@ -4,6 +4,7 @@ Usage (the plugin's mod runs it; start and stop read hook-style JSON from stdin)
     waiting_chime.py start      # a turn finished, or a permission or question waits -> chime
     waiting_chime.py stop       # you answered, work resumed or the session ended -> silence
     waiting_chime.py probe      # prints "ok <python>" when this Python can run the chimer
+    waiting_chime.py focus HWND # bring a waiting session's window (its terminal) to the front
     waiting_chime.py diagnose   # print what the chimer sees, play the chime once
 
 Settings come from the plugin's options (CLAUDE_PLUGIN_OPTION_*), with these defaults:
@@ -390,6 +391,85 @@ def app_in_foreground() -> bool:
         kernel32.CloseHandle(h)
 
 
+def host_window() -> int:
+    """The window this session runs in, such as its terminal's: the first program
+    above this process that has a visible top-level window. 0 where unknown."""
+    if sys.platform != "win32":
+        return 0
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snap = kernel32.CreateToolhelp32Snapshot(2, 0)          # TH32CS_SNAPPROCESS
+    parent: dict[int, int] = {}
+    try:
+        e = Entry(ctypes.sizeof(Entry))
+        ok = kernel32.Process32FirstW(snap, ctypes.byref(e))
+        while ok:
+            parent[e.th32ProcessID] = e.th32ParentProcessID
+            ok = kernel32.Process32NextW(snap, ctypes.byref(e))
+    finally:
+        kernel32.CloseHandle(snap)
+
+    windows: dict[int, int] = {}                            # process -> its first visible window
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.GetWindow.restype = wintypes.HWND
+
+    def visit(hwnd, _):
+        if user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4) \
+                and user32.GetWindowTextLengthW(hwnd) > 0:   # GW_OWNER: skip owned popups
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            windows.setdefault(pid.value, hwnd)
+        return True
+
+    user32.EnumWindows(proc(visit), 0)
+    pid, seen = parent.get(os.getpid(), 0), set()
+    while pid and pid not in seen and len(seen) < 12:
+        if pid in windows:
+            return int(windows[pid])
+        seen.add(pid)
+        pid = parent.get(pid, 0)
+    return 0
+
+
+def focus(hwnd: int) -> bool:
+    """Bring a session's window to the front, restoring it if minimized."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    for name in ("IsWindow", "IsIconic", "ShowWindow", "SetForegroundWindow", "BringWindowToTop"):
+        getattr(user32, name).argtypes = [wintypes.HWND] + ([ctypes.c_int] if name == "ShowWindow" else [])
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
+    if not user32.IsWindow(hwnd):
+        return False
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)                          # SW_RESTORE
+    if user32.SetForegroundWindow(hwnd):
+        return True
+    # Windows lets only the foreground app hand over focus: borrow its input queue.
+    here = kernel32.GetCurrentThreadId()
+    there = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+    user32.AttachThreadInput(here, there, True)
+    try:
+        user32.BringWindowToTop(hwnd)
+        return bool(user32.SetForegroundWindow(hwnd))
+    finally:
+        user32.AttachThreadInput(here, there, False)
+
+
 def idle_seconds() -> float:
     """Seconds since the last keyboard or mouse input on this PC (0 where unknown)."""
     if sys.platform != "win32":
@@ -551,8 +631,12 @@ def start(sid: str, event: str = "", transcript: str = "", cwd: str = "") -> Non
     except OSError:
         pass
     nonce = uuid.uuid4().hex
-    tok.write_text(json.dumps({"nonce": nonce, "since": time.time(), "title": "", "chimes": 0}),
-                   encoding="utf-8")
+    try:
+        window = host_window()           # here, while this process still hangs off the session's
+    except Exception:
+        window = 0
+    tok.write_text(json.dumps({"nonce": nonce, "since": time.time(), "title": "", "chimes": 0,
+                               "window": window}), encoding="utf-8")
     take_bell(sid, nonce)
 
     exe = sys.executable
@@ -617,6 +701,8 @@ def main() -> None:
         start(*read_hook())
     elif cmd == "stop":
         stop(read_hook()[0])
+    elif cmd == "focus":
+        sys.exit(0 if len(sys.argv) > 2 and sys.argv[2].isdigit() and focus(int(sys.argv[2])) else 1)
     elif cmd == "probe":
         print("ok", sys.executable)
     elif cmd == "test":

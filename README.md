@@ -15,7 +15,7 @@ It covers Claude Code sessions only: the desktop app's Code tab and `claude` in 
 
 Desktop-app sessions show their title from the app. A session in a terminal shows the name you gave it with `/rename`, else Claude Code's own title for it, else its folder's name.
 
-In the row and the pane, click a session's name to open it in the desktop app.
+In the row and the pane, click a session's name to open it in the desktop app. Clicking a terminal session's name brings its terminal window to the front instead (Windows, with Python installed); in Windows Terminal it can't pick the tab, so switch to it if it isn't the one showing.
 
 A session started by a desktop-app scheduled task doesn't chime when its run simply finishes, since nothing is waiting on you. It chimes only if it stops for a permission or a question.
 
@@ -109,7 +109,7 @@ Everything stays on your computer. Waitbell makes no network requests and collec
 
 - **Runs:**
   - Python, when installed: `python3`, `python` or `py -3` with the plugin's own `scripts/waiting_chime.py`, first to check that it works (`probe`), then to start and stop each wait. The helper runs in the background until the wait ends.
-  - To play the chime, Python uses `winsound` on Windows, or `afplay`, `paplay` or `aplay` elsewhere. On Windows it also reads which window is in front and how long since your last keyboard or mouse input, through the system's `user32` calls.
+  - To play the chime, Python uses `winsound` on Windows, or `afplay`, `paplay` or `aplay` elsewhere. On Windows it also reads which window is in front and how long since your last keyboard or mouse input, through the system's `user32` calls. For a session in a terminal, it notes which window the session runs in, and brings that window to the front when you click the session's name.
   - To open a session when you click its name, the plugin hands a `claude://code/continue?session=…` link to the system: `rundll32 url.dll,FileProtocolHandler` on Windows, `xdg-open` or `open` elsewhere.
 - **Reads:**
   - The plugin's options.
@@ -119,6 +119,7 @@ Everything stays on your computer. Waitbell makes no network requests and collec
 - **Writes:**
   - One marker file per waiting session, which holds its title, when it started waiting and how many chimes it has had.
   - `bell`, which names the session that has the chime.
+  - In a terminal session's marker, the id of the window it runs in.
   - `chime.log`, and the chime as a WAV file cached in the same folder.
 - **Sends:** nothing leaves your computer. Banners are local desktop notifications.
 

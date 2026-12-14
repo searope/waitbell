@@ -23,7 +23,16 @@ const openUrl = (w: Waiter) =>
   `claude://code/continue?session=${encodeURIComponent(w.app)}&source=desktop_action`
 
 // Desktop draws only https: links, so a button hands the claude:// link to the OS.
-async function openSession($: EngineInterface, w: Waiter): Promise<void> {
+// A terminal session has no desktop record to open: Python brings its window forward.
+async function openSession($: EngineInterface, c: Chimer, w: Waiter): Promise<void> {
+  if (!w.app) {
+    if (c.python === undefined) c.python = await findPython($, c.options)
+    if (c.python && w.window) {
+      await $.process.run([...c.python.argv, c.python.script, 'focus', String(w.window)],
+                          { env: c.python.env, timeoutMs: 10_000 }).catch(() => undefined)
+    }
+    return
+  }
   const url = openUrl(w)
   if ((await $.env.get('OS')) === 'Windows_NT') {
     // The shell's protocol handler; explorer.exe drops claude:// links silently.
@@ -146,7 +155,7 @@ export const register: Register = (on, options) => {
         try {
           if (now - (await $.fs.stat(path)).mtimeMs > STALE_MS) continue  // its chimer died
           const t = JSON.parse(await $.fs.read(path))
-          list.push({ sid: entry.name.slice(0, -5), app: String(t.app ?? ''), title: String(t.title ?? ''),
+          list.push({ sid: entry.name.slice(0, -5), app: String(t.app ?? ''), window: Number(t.window) || 0, title: String(t.title ?? ''),
                       since: Number(t.since) * 1000, chimes: Number(t.chimes) || 0 })
         } catch {
           // an older marker format, or one caught mid-write: read it next time
@@ -200,8 +209,8 @@ export const register: Register = (on, options) => {
     return (
       <Box>
         <Text bold>Waiting on you: </Text>
-        {others.map(w => w.app
-          ? <Button key={`open-${w.sid}`} label={`${label(w)} (${ago(now - w.since)})`} onPress={() => openSession($, w)} />
+        {others.map(w => w.app || w.window
+          ? <Button key={`open-${w.sid}`} label={`${label(w)} (${ago(now - w.since)})`} onPress={() => openSession($, c, w)} />
           : <Text>{`${label(w)} (${ago(now - w.since)}) `}</Text>)}
       </Box>
     )
@@ -228,8 +237,8 @@ export const register: Register = (on, options) => {
         {list.length === 0 && <Text dimColor>Nothing is waiting on you.</Text>}
         {list.map(w => (
           <Box>
-            {w.app && w.sid !== me
-              ? <Button key={`open-${w.sid}`} label={label(w)} onPress={() => openSession($, w)} />
+            {(w.app || w.window) && w.sid !== me
+              ? <Button key={`open-${w.sid}`} label={label(w)} onPress={() => openSession($, c, w)} />
               : <Text>{label(w)}{w.sid === me ? ' (this session)' : ''}</Text>}
             <Text dimColor>{`  waiting ${ago(now - w.since)}, ${w.chimes} chime${w.chimes === 1 ? '' : 's'}`}</Text>
           </Box>

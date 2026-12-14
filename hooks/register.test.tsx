@@ -171,3 +171,35 @@ test('without Python, the mod chimes on the schedule itself and stops when work 
   await clock.advance(120_000)
   expect(plays).toBe(2)                                       // and it stays quiet
 })
+
+test('a terminal session has no desktop record: pressing its name brings its window forward', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, { USERPROFILE: 'C:\\Users\\t', OS: 'Windows_NT' })
+  const markers = new Map<string, object>([
+    ['term.wait', { nonce: 'c', since: clock.now() / 1000, title: 'graphrag-test', chimes: 1, window: 4242 }],
+  ])
+  const runs: string[][] = []
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: 'C:/p', CLAUDE_PLUGIN_DATA: 'C:/d' } }))
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    return { value: { exitCode: 0, stdout: e.argv.at(-1) === 'probe' ? 'ok C:\\Python\\python.exe\n' : '',
+                      stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('command.register', () => ({ value: { command: 'waitbell' } }))
+  on('session.id', () => ({ value: 'me' }))
+  on('fs.list', () => ({ value: [...markers.keys()].map(name => ({ name, kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false })) }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: clock.now(), isLink: false } }))
+  on('fs.read', (_, e) => ({ value: JSON.stringify(markers.get(String(e.path).split(/[\\/]/).pop()!)) }))
+  on('ui.notify', () => ({ value: { isSent: true, channel: 'client' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(2000)
+
+  const band = await $.ui.mount({ plugin: 'waitbell', surface: 'desktop', component: 'AbovePrompt',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 80,
+             scroll: { offset: 0, bodyRows: 3 }, view: {} } })
+  expect((await band.find({ type: 'Button' }))?.props.label).toBe('graphrag-test (just now)')
+  await band.press({ key: 'open-term' })
+  await band.unmount()
+  expect(runs.at(-1)).toEqual(['python3', 'C:/p/scripts/waiting_chime.py', 'focus', '4242'])
+})
