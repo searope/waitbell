@@ -13,6 +13,8 @@ It covers Claude Code sessions only: the desktop app's Code tab and `claude` in 
 - **Beside the message box (desktop app):** a short count like `2 waiting`. The app's own banners, such as a usage-limit notice, take the strip above the prompt and hide the row there; the count stays visible.
 - **`/waitbell`:** opens a pane listing all waiting sessions, how long each has waited and how many chimes it has had.
 
+Desktop-app sessions show their title from the app. A session in a terminal shows the name you gave it with `/rename`, else Claude Code's own title for it, else its folder's name.
+
 In the row and the pane, click a session's name to open it in the desktop app.
 
 A session started by a desktop-app scheduled task doesn't chime when its run simply finishes, since nothing is waiting on you. It chimes only if it stops for a permission or a question.
@@ -113,6 +115,7 @@ Everything stays on your computer. Waitbell makes no network requests and collec
   - The plugin's options.
   - Its own marker files, and Python's `chime.log`, in `~/.claude/plugins/data/waitbell-waitbell/state`.
   - The Claude desktop app's session records (`claude-code-sessions/**/local_*.json` under the app's data folder). From those it uses only each session's title, whether it is archived, when it was last focused, and whether it came from a scheduled task.
+  - For a terminal session, only the title entries near the end of its transcript (the `.jsonl` file Claude Code passes to hooks), to name it in the list.
 - **Writes:**
   - One marker file per waiting session, which holds its title, when it started waiting and how many chimes it has had.
   - `bell`, which names the session that has the chime.

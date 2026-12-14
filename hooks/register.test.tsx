@@ -137,16 +137,22 @@ test('without Python, the mod chimes on the schedule itself and stops when work 
   on('fs.list', () => ({ value: [] }))
   on('fs.write', (_, e) => { writes[String(e.path).split(/[\\/]/).pop()!] = e.text; return { value: undefined } })
   on('fs.read', (_, e) => ({ value: writes[String(e.path).split(/[\\/]/).pop()!] ?? '' }))
+  on('fs.stat', (_, e) => ({ value: { kind: 'file', size: (writes[String(e.path).split(/[\\/]/).pop()!] ?? '').length, mtimeMs: 0, isLink: false } }))
+  // A terminal session's transcript: Claude Code's title, then a /rename one.
+  writes['me.jsonl'] = [{ type: 'ai-title', aiTitle: 'Doctor health check' }, { type: 'user' },
+                        { type: 'custom-title', customTitle: 'Graph test' }, { type: 'ai-title', aiTitle: 'Later title' }]
+    .map(e => JSON.stringify(e)).join('\n') + '\n'
   on('audio.play', (_, e) => { if ('mime' in e.clip && e.clip.mime === 'audio/wav') plays += 1; return { value: undefined } })
   on('command.register', () => ({ value: { command: 'waitbell' } }))
   on('session.id', () => ({ value: 'me' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
-  await $.classic.Stop({ session_id: 'me', transcript_path: '', cwd: '/', stop_hook_active: false })
+  await $.classic.Stop({ session_id: 'me', transcript_path: 'C:/t/me.jsonl', cwd: 'D:/Projects/graph', stop_hook_active: false })
   await clock.advance(100)
   const marker = 'me.wait'
   expect(plays).toBe(1)                                       // chime right away
+  expect(JSON.parse(writes[marker]!).title).toBe('Graph test')   // named from its transcript, not its id
   expect(JSON.parse(writes[marker]!).chimes).toBe(1)
 
   await clock.advance(61_000)

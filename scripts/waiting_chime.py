@@ -164,15 +164,50 @@ def load_settings() -> tuple[dict, list[str]]:
 SETTINGS, SETTING_ERRORS = load_settings()
 
 
-def read_hook() -> tuple[str, str]:
-    """The session id and hook event from the hook JSON on stdin."""
+def read_hook() -> tuple[str, str, str, str]:
+    """The session id, hook event, transcript path and folder from the hook JSON on stdin."""
     try:
         data = json.loads(sys.stdin.read() or "{}")
     except (ValueError, OSError):
         data = {}
     sid = str(data.get("session_id") or "default")
     sid = "".join(c for c in sid if c.isalnum() or c in "-_")[:80] or "default"
-    return sid, str(data.get("hook_event_name") or "")
+    return (sid, str(data.get("hook_event_name") or ""),
+            str(data.get("transcript_path") or ""), str(data.get("cwd") or ""))
+
+
+TITLE_TAIL = 2 * 1024 * 1024   # bytes read from the end of a transcript for its title
+
+
+def transcript_title(path: str) -> str:
+    """The session's name from its transcript: a /rename title, else Claude Code's own."""
+    if not path:
+        return ""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - TITLE_TAIL))
+            lines = f.read().decode("utf-8", "ignore").splitlines()
+    except OSError:
+        return ""
+    ai = ""
+    for line in reversed(lines):
+        if '"custom-title"' not in line and '"ai-title"' not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if entry.get("type") == "custom-title" and entry.get("customTitle"):
+            return str(entry["customTitle"])
+        if entry.get("type") == "ai-title" and not ai:
+            ai = str(entry.get("aiTitle") or "")
+    return ai
+
+
+def session_title(transcript: str, cwd: str) -> str:
+    """A readable name for a session the desktop app has no record of."""
+    return transcript_title(transcript) or (Path(cwd).name if cwd else "")
 
 
 def scheduled_run(sid: str) -> bool:
@@ -410,7 +445,7 @@ def quiet() -> bool:
     return start <= now < end
 
 
-def loop(sid: str, nonce: str) -> None:
+def loop(sid: str, nonce: str, transcript: str = "", cwd: str = "") -> None:
     tok = token_path(sid)
     since_ms = time.time() * 1000
     record = find_record(sid)
@@ -422,6 +457,10 @@ def loop(sid: str, nonce: str) -> None:
             update_token(tok, nonce, title=title, app=rec.get("sessionId") or "")
         except (OSError, ValueError):
             pass
+    if not title:                        # a terminal session: name it from its transcript
+        title = session_title(transcript, cwd)
+        if title:
+            update_token(tok, nonce, title=title)
     note(sid, f"waiting: {title or 'untitled'}"
               f"{'' if record else ' (no desktop record: stops only when you answer)'}")
     chimes = 0
@@ -491,7 +530,7 @@ def loop(sid: str, nonce: str) -> None:
         note(sid, "stopped: max wait reached")
 
 
-def start(sid: str, event: str = "") -> None:
+def start(sid: str, event: str = "", transcript: str = "", cwd: str = "") -> None:
     STATE.mkdir(parents=True, exist_ok=True)
     # A scheduled run that finished its turn isn't waiting on you; one held on a
     # permission or a question (the Notification hook) is.
@@ -526,7 +565,7 @@ def start(sid: str, event: str = "") -> None:
         kwargs["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
-    subprocess.Popen([exe, str(Path(__file__).resolve()), "_loop", sid, nonce], **kwargs)
+    subprocess.Popen([exe, str(Path(__file__).resolve()), "_loop", sid, nonce, transcript, cwd], **kwargs)
 
 
 def stop(sid: str) -> None:
@@ -573,7 +612,7 @@ def diagnose(sid: str) -> None:
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "_loop":
-        loop(sys.argv[2], sys.argv[3])
+        loop(*sys.argv[2:6])
     elif cmd == "start":
         start(*read_hook())
     elif cmd == "stop":

@@ -172,6 +172,36 @@ async function opened($: EngineInterface, rec: DesktopRecord, sinceMs: number): 
   }
 }
 
+const TITLE_TAIL = 2 * 1024 * 1024   // bytes read from the end of a transcript for its title
+
+/** The session's name from its transcript: a /rename title, else Claude Code's own. */
+export async function transcriptTitle($: EngineInterface, path: string): Promise<string> {
+  if (!path) return ''
+  let text = ''
+  try {
+    const size = (await $.fs.stat(path)).size
+    const offset = Math.max(0, size - TITLE_TAIL)
+    text = await $.fs.read(path, { offset, length: size - offset })
+  } catch {
+    return ''
+  }
+  let ai = ''
+  for (const line of text.split('\n').reverse()) {
+    if (!line.includes('"custom-title"') && !line.includes('"ai-title"')) continue
+    try {
+      const entry = JSON.parse(line) as { type?: string; customTitle?: string; aiTitle?: string }
+      if (entry.type === 'custom-title' && entry.customTitle) return entry.customTitle
+      if (entry.type === 'ai-title' && !ai) ai = entry.aiTitle ?? ''
+    } catch { /* cut off at the read's start */ }
+  }
+  return ai
+}
+
+/** A readable name for a session the desktop app has no record of. */
+async function sessionTitle($: EngineInterface, transcript: string, cwd: string): Promise<string> {
+  return (await transcriptTitle($, transcript)) || (cwd.split(/[\\/]/).filter(Boolean).pop() ?? '')
+}
+
 /** Which wait has the bell (state/bell, shared with waiting_chime.py); '' when unknown. */
 async function bellHolder($: EngineInterface, dir: string): Promise<string> {
   try {
@@ -185,12 +215,14 @@ async function bellHolder($: EngineInterface, dir: string): Promise<string> {
  *  Only the newest wait chimes: starting one takes the bell, and an older wait goes silent. */
 export async function startFallback(
   $: EngineInterface, sid: string, dir: string, s: Settings, event: string,
+  transcript = '', cwd = '',
 ): Promise<{ stop: () => Promise<void> } | null> {
   const rec = await findRecord($, sid)
   if (event === 'Stop' && rec?.data.scheduledTaskId) return null   // a scheduled run just finished
   const marker = `${dir}/${sid}.wait`
   const since = await $.clock.now()
-  const state = { nonce: `mod-${sid}-${since}`, since: since / 1000, title: String(rec?.data.title ?? ''),
+  const state = { nonce: `mod-${sid}-${since}`, since: since / 1000,
+                  title: String(rec?.data.title ?? '') || await sessionTitle($, transcript, cwd),
                   chimes: 0, app: rec ? rec.path.split('/').pop()!.slice(0, -5) : '' }   // local_<id>
   let isDone = false
   // A tick still running when the wait stops must not write the marker back.

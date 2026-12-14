@@ -66,7 +66,7 @@ async function findPython($: EngineInterface, options: Record<string, unknown>):
 // Start or stop chiming for this session; calls run one at a time, in order.
 // `input` is the classic hook's stdin JSON, which the Python chimer reads as is.
 function chimer($: EngineInterface, c: Chimer, cmd: 'start' | 'stop',
-                input: { hook_event_name?: string }): Promise<void> {
+                input: { hook_event_name?: string; transcript_path?: string; cwd?: string }): Promise<void> {
   c.queue = c.queue.then(async () => {
     if (c.python === undefined) c.python = await findPython($, c.options)
     if (c.python) {
@@ -80,7 +80,8 @@ function chimer($: EngineInterface, c: Chimer, cmd: 'start' | 'stop',
     if (cmd === 'stop' && !c.fallback) return
     await c.fallback?.stop()
     c.fallback = cmd === 'start'
-      ? await startFallback($, c.me, c.dir, readSettings(c.options), input.hook_event_name ?? '')
+      ? await startFallback($, c.me, c.dir, readSettings(c.options), input.hook_event_name ?? '',
+                            input.transcript_path ?? '', input.cwd ?? '')
       : null
   }).catch(() => undefined)
   return c.queue
