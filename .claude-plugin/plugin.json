@@ -1,7 +1,7 @@
 {
   "name": "waitbell",
   "displayName": "Waitbell",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A calm chime when a Claude Code session is waiting on you. It keeps reminding you on a schedule until you open that session, with quiet hours.",
   "author": {
     "name": "searope",
